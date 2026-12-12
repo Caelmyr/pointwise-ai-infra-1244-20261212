@@ -34,13 +34,12 @@ class TestArchive(ArchiveCase):
     def test_next_generation_retains_predecessor(self):
         original = self.release('low')['low']
         self.op('flag', **missing_antenna())
-        fresh = self.op('preview')['low']
-        set_current(self.db, Product(ProductKey('mosaic', 'low', 2), fresh))
         self.assertEqual(self.op('product', band='low')['weight'], 3)
+        self.assertEqual(self.op('product', band='low')['generation'], 2)
         self.assertEqual(self.op('product', band='low', generation=1), original)
         self.assertEqual([row['current'] for row in self.op('history')], [False, True])
         with self.assertRaisesRegex(DomainError, 'must advance'):
-            set_current(self.db, Product(ProductKey('mosaic', 'low', 1), fresh))
+            set_current(self.db, Product(ProductKey('mosaic', 'low', 1), self.op('preview')['low']))
 
     def test_release_retry_returns_same_existing_product(self):
         first = self.release('low')
@@ -62,8 +61,6 @@ class TestArchive(ArchiveCase):
         self.release('low', 'high')
         archived = self.op('generation', generation=1)
         self.op('flag', **missing_antenna())
-        updated = self.op('preview')['low']
-        set_current(self.db, Product(ProductKey('mosaic', 'low', 2), updated))
         inventory = self.op('generation', generation=1)
         self.assertEqual(inventory['historical'], ['low'])
         self.assertEqual(inventory['current'], ['high'])

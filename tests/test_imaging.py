@@ -1,5 +1,3 @@
-from radiostitch.archive.contracts import Product, ProductKey
-from radiostitch.archive.index import set_current
 from radiostitch.database import DomainError
 from radiostitch.observatory import missing_antenna
 from support import ArchiveCase
@@ -16,7 +14,6 @@ class TestImaging(ArchiveCase):
     def test_image_claim_rejects_mixed_current_generations(self):
         self.release('high', 'low')
         self.op('flag', **missing_antenna())
-        set_current(self.db, Product(ProductKey('mosaic', 'low', 2), self.op('preview')['low']))
         with self.assertRaisesRegex(DomainError, 'single generation'):
             self.hold('joint', 'high', 'low')
         self.assertEqual(self.op('images'), [])

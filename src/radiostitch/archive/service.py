@@ -1,6 +1,7 @@
 """Issue first products after worker coverage and expose archived revisions."""
 from ..coverage.service import require_complete
 from ..database import DomainError
+from ..integrate.reduction import witness_set
 from ..integrate.service import calculate, compare_evidence
 from .contracts import Product, ProductKey
 from .index import decode, install, set_current
@@ -47,6 +48,63 @@ def publish_initial(connection, scan, bands):
         heads[band] = Product(ProductKey(scan.name, band, 1), content)
         set_current(connection, heads[band])
     return {band: product.payload() for band, product in heads.items()}
+
+
+def next_generation(connection, scan_name):
+    """Correction generations are allocated once per scan, never per band."""
+    row = connection.execute('SELECT MAX(generation) AS top FROM band_products WHERE scan = ?',
+                             (scan_name,)).fetchone()
+    return row['top'] + 1 if row['top'] is not None else 1
+
+
+def _committed_joints(connection, scan_name):
+    """Band sets of committed multi-band images that are still usable right now."""
+    from ..imaging.ledger import committed_inputs
+
+    joints = []
+    for inputs in committed_inputs(connection, scan_name).values():
+        if len(inputs) < 2:
+            continue
+        usable = True
+        for band, generation in inputs.items():
+            head = current(connection, scan_name, band)
+            if head is None or head.key.generation != generation or not head.available:
+                usable = False
+                break
+        if usable:
+            joints.append(set(inputs))
+    return joints
+
+
+def republish(connection, scan, notice):
+    """Re-reduce released bands hit by a late notice and advance one new generation.
+
+    Only bands whose effective evidence actually changed force a correction. The
+    fixed re-release strategy also advances bands joined to them by a committed,
+    still usable joint image, so that group can be imaged again at one generation.
+    """
+    changed = {}
+    for band in sorted(set(notice.bands) & released_bands(connection, scan.name)):
+        head = current(connection, scan.name, band)
+        fresh = calculate(connection, scan, band).payload()
+        if witness_set(head.content) != witness_set(fresh):
+            changed[band] = fresh
+    if not changed:
+        return None
+    scope = set(changed)
+    joints = _committed_joints(connection, scan.name)
+    growing = True
+    while growing:
+        growing = False
+        for bands in joints:
+            if scope & bands and not bands <= scope:
+                scope |= bands
+                growing = True
+    generation = next_generation(connection, scan.name)
+    for band in sorted(scope):
+        content = changed.get(band) or calculate(connection, scan, band).payload()
+        set_current(connection, Product(ProductKey(scan.name, band, generation), content))
+    return {'generation': generation, 'affected': sorted(changed), 'released': sorted(scope)}
 
 
 def compare_current(connection, scan, band):

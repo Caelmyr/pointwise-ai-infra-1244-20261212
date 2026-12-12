@@ -44,6 +44,17 @@ def artifact_owner(connection, scan_name, artifact):
     return row['ticket'] if row else None
 
 
+def committed_inputs(connection, scan_name):
+    """Map each committed ticket to the exact band generations it adopted."""
+    rows = connection.execute('''SELECT i.ticket, i.band, i.generation FROM image_inputs AS i
+        JOIN image_tickets AS t USING (scan, ticket)
+        WHERE i.scan = ? AND t.state = 'committed' ORDER BY i.ticket, i.band''', (scan_name,))
+    tickets = {}
+    for row in rows:
+        tickets.setdefault(row['ticket'], {})[row['band']] = row['generation']
+    return tickets
+
+
 def require_ticket(connection, scan_name, ticket):
     receipt = get(connection, scan_name, ticket)
     if receipt is None:

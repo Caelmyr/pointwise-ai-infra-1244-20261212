@@ -59,9 +59,9 @@ def _mosaic_script(connection, include_flag):
     result = {'released': released, 'images': images}
     if include_flag:
         result['flag'] = operate('flag', **missing_antenna())
-        result['comparison'] = {band: operate('compare', band=band) for band in released}
         result['preview'] = operate('preview')
         result['archive'] = operate('summary')
+        result['images_after'] = operate('images')
     return result
 
 

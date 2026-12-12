@@ -45,7 +45,9 @@ def inspect_coverage(connection, scan, payload):
 def flag(connection, scan, payload):
     notice, recorded = flags.record(connection, scan, payload)
     advisory = set(notice.bands) & archive.released_bands(connection, scan.name)
-    return {'notice': notice.payload(), 'stored': recorded, 'advisory_bands': sorted(advisory)}
+    correction = archive.republish(connection, scan, notice) if recorded else None
+    return {'notice': notice.payload(), 'stored': recorded, 'advisory_bands': sorted(advisory),
+            'correction': correction}
 
 
 def list_flags(connection, scan, payload):
